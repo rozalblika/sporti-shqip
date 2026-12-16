@@ -1,0 +1,138 @@
+// Sporti Shqip — data model
+// Entities follow the build spec: Club, Story, Match. Reader preferences are
+// stored in the browser (no reader accounts in this cut), see src/lib/prefs.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Country {
+  IT
+  AL
+}
+
+enum Sport {
+  FUTBOLL
+  BASKETBOLL
+  VOLEJBOLL
+  TENIS
+}
+
+enum Verdict {
+  TRANSFER_CONFIRMED
+  TRANSFER_RUMOR
+  MATCH_RESULT
+  NEWS
+}
+
+/// How trustworthy the information is, from strongest to weakest.
+/// CONFIRMED_BY_CLUB   -> "Konfirmuar nga klubi"
+/// REPORTED_BY_OUTLET  -> "Raportuar nga media"
+/// UNSOURCED_CLAIM     -> "Zë pa burim"
+enum SourceLevel {
+  CONFIRMED_BY_CLUB
+  REPORTED_BY_OUTLET
+  UNSOURCED_CLAIM
+}
+
+enum MatchStatus {
+  UPCOMING
+  FINISHED
+  POSTPONED
+}
+
+model Club {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  name           String
+  shortName      String
+  country        Country
+  league         String
+  /// Serie A clubs most Albanian fans follow come first, then Albanian clubs.
+  sortOrder      Int
+  brandColor     String
+  crestInitials  String
+  /// "Kombëtarja" is the national team, not a club side.
+  isNationalTeam Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  stories     Story[]
+  homeMatches Match[] @relation("HomeClub")
+  awayMatches Match[] @relation("AwayClub")
+}
+
+model Story {
+  id             String      @id @default(cuid())
+  slug           String      @unique
+  headline       String
+  summary        String
+  body           String?
+  sport          Sport
+  verdict        Verdict
+  sourceLevel    SourceLevel
+  outletName     String
+  journalistName String?
+  publishedAt    DateTime
+  clubId         String
+  club           Club        @relation(fields: [clubId], references: [id])
+
+  /// Illustration key for the SVG sport scenes ("juve", "court", "volley", "tennis") or a real uploaded image.
+  imageKey     String?
+  imageUrl     String?
+  imageCaption String?
+
+  /// Confirmed transfers / official results link to the club statement.
+  statementUrl   String?
+  statementLabel String?
+
+  /// One-sentence explanation when a report sits between two source levels.
+  sourceNote String?
+
+  /// Rumor that later got confirmed keeps its rumor label and gains this note + statement link.
+  confirmedNote String?
+  confirmedAt   DateTime?
+
+  /// Bigger number = more prominent in the morning digest.
+  priority        Int     @default(0)
+  /// Only overnight (since yesterday 18:00) transfer items belong in the morning digest.
+  inMorningDigest Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([publishedAt])
+  @@index([clubId])
+  @@index([sport])
+  @@index([inMorningDigest])
+}
+
+model Match {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  homeClubId   String
+  homeClub     Club        @relation("HomeClub", fields: [homeClubId], references: [id])
+  awayClubId   String
+  awayClub     Club        @relation("AwayClub", fields: [awayClubId], references: [id])
+  competition  String
+  venue        String?
+  kickoffAt    DateTime
+  homeScore    Int?
+  awayScore    Int?
+  status       MatchStatus @default(UPCOMING)
+  /// Date a postponed match is moved to.
+  newKickoffAt DateTime?
+  featured     Boolean     @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kickoffAt])
+  @@index([featured])
+}
